@@ -21,7 +21,7 @@
 
 //! Handle copy/paste of URLs withing the application.
 
-use gtk::{Clipboard, traits::WidgetExt};
+use gtk::{traits::WidgetExt, Clipboard};
 use webkit2gtk::WebViewExt;
 
 use titanium_common::FollowMode;
@@ -36,8 +36,7 @@ impl App {
         if let Some(clipboard) = clipboard {
             clipboard.set_text(url);
             self.info(format!("Copied URL to clipboard: {}", url));
-        }
-        else {
+        } else {
             self.error("Cannot get the system clipboard");
         }
     }
@@ -53,8 +52,7 @@ impl App {
     pub fn copy_current_url(&self) {
         if let Some(url) = self.widgets.webview.uri() {
             self.copy_link(&url);
-        }
-        else {
+        } else {
             self.error("No URL to copy");
         }
     }
