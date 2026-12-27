@@ -22,7 +22,7 @@
 use gio::Cancellable;
 use glib::ToVariant;
 use titanium_common::protocol::encode;
-use webkit2gtk::{WebViewExt, UserMessage};
+use webkit2gtk::{UserMessage, WebViewExt};
 
 use titanium_common::InnerMessage;
 use titanium_common::InnerMessage::*;
@@ -83,12 +83,16 @@ impl App {
         match message {
             ActivateAction(action) => self.activate_action(action),
             ClickHintElement(link) => self.click_hint_element(link),
-            Credentials(ref username, ref password) => handle_error!(self.save_username_password(&username, &password)),
+            Credentials(ref username, ref password) => {
+                handle_error!(self.save_username_password(&username, &password))
+            }
             EnterInsertMode() => self.go_in_insert_mode(),
             ScrollPercentage(percentage) => self.show_scroll(percentage),
             _ =>
-                // TODO: show the warning in the UI?
-                warn!("Unexpected message received: {:?}", message),
+            // TODO: show the warning in the UI?
+            {
+                warn!("Unexpected message received: {:?}", message)
+            }
         }
     }
 
@@ -157,15 +161,16 @@ impl App {
     }
 
     pub fn server_send(&mut self, message: InnerMessage) {
-        let bytes =
-            match encode(message) {
-                Ok(message) => message,
-                Err(error) => {
-                    error!("{}", error);
-                    return;
-                },
-            };
+        let bytes = match encode(message) {
+            Ok(message) => message,
+            Err(error) => {
+                error!("{}", error);
+                return;
+            }
+        };
         let message = UserMessage::new("", Some(&bytes.to_variant()));
-        self.widgets.webview.send_message_to_page(&message, None::<&Cancellable>, |_| {});
+        self.widgets
+            .webview
+            .send_message_to_page(&message, None::<&Cancellable>, |_| {});
     }
 }

@@ -23,33 +23,22 @@
 
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{BufRead, BufReader};
 use std::io::{self, Write};
+use std::io::{BufRead, BufReader};
 use std::process;
 
 use gio::ApplicationHoldGuard;
-use gtk::Application;
 use gtk::traits::GtkApplicationExt;
-use gtk::{
-    traits::DialogExt,
-    ButtonsType,
-    DialogFlags,
-    MessageDialog,
-    MessageType,
-    Window,
-};
-use relm::{Component, EventStream, Relm, Update, UpdateNew, execute, init};
+use gtk::Application;
+use gtk::{traits::DialogExt, ButtonsType, DialogFlags, MessageDialog, MessageType, Window};
+use relm::{execute, init, Component, EventStream, Relm, Update, UpdateNew};
 use webkit2gtk::WebContext;
 
+use self::Msg::*;
 use app::App;
-use app::Msg::{
-    ChangeUrl,
-    CreateWindow,
-    Remove,
-};
+use app::Msg::{ChangeUrl, CreateWindow, Remove};
 use config_dir::ConfigDir;
 use errors::Result;
-use self::Msg::*;
 use webview::WebView;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -87,17 +76,29 @@ pub enum Msg {
 
 impl Update for MessageServer {
     type Model = Model;
-    type ModelParam = (Application, Option<ApplicationHoldGuard>, Vec<String>, Option<String>);
+    type ModelParam = (
+        Application,
+        Option<ApplicationHoldGuard>,
+        Vec<String>,
+        Option<String>,
+    );
     type Msg = Msg;
 
-    fn model(relm: &Relm<Self>, (application, app_hold_guard, urls, config): (Application, Option<ApplicationHoldGuard>, Vec<String>, Option<String>)) -> Model {
+    fn model(
+        relm: &Relm<Self>,
+        (application, app_hold_guard, urls, config): (
+            Application,
+            Option<ApplicationHoldGuard>,
+            Vec<String>,
+            Option<String>,
+        ),
+    ) -> Model {
         let config_dir = ConfigDir::new(&config).unwrap(); // TODO: remove unwrap().
         let (web_context, private_web_context) = WebView::initialize_web_extension(&config_dir);
         if urls.is_empty() {
             relm.stream().emit(NewApp(None, Privacy::Normal));
             relm.stream().emit(ReleaseApp);
-        }
-        else {
+        } else {
             for url in urls {
                 relm.stream().emit(NewApp(Some(url), Privacy::Normal));
             }
@@ -123,11 +124,13 @@ impl Update for MessageServer {
                 self.model.opened_urls.remove(&old);
                 self.model.opened_urls.insert(new);
                 self.save_urls();
-            },
+            }
             NewApp(url, privacy) => self.add_app(url, privacy),
             // NOTE: we called hold() on the application in order to create the window
             // asynchronously. Now that it is created, we can call release().
-            ReleaseApp => { self.model.app_hold_guard.take(); },
+            ReleaseApp => {
+                self.model.app_hold_guard.take();
+            }
             RemoveApp(url) => self.remove_app(url),
         }
     }
@@ -135,26 +138,32 @@ impl Update for MessageServer {
 
 impl UpdateNew for MessageServer {
     fn new(_relm: &Relm<Self>, model: Self::Model) -> Self {
-        MessageServer {
-            model,
-        }
+        MessageServer { model }
     }
 }
 
 impl MessageServer {
-    pub fn new(application: Application, app_hold_guard: Option<ApplicationHoldGuard>, url: Vec<String>, config_dir: Option<String>) -> Result<EventStream<<Self as Update>::Msg>> {
-        Ok(execute::<MessageServer>((application, app_hold_guard, url, config_dir)))
+    pub fn new(
+        application: Application,
+        app_hold_guard: Option<ApplicationHoldGuard>,
+        url: Vec<String>,
+        config_dir: Option<String>,
+    ) -> Result<EventStream<<Self as Update>::Msg>> {
+        Ok(execute::<MessageServer>((
+            application,
+            app_hold_guard,
+            url,
+            config_dir,
+        )))
     }
 
     fn add_app(&mut self, url: Option<String>, privacy: Privacy) {
         self.model.app_count += 1;
-        let web_context =
-            if privacy == Privacy::Private {
-                self.model.private_web_context.clone()
-            }
-            else {
-                self.model.web_context.clone()
-            };
+        let web_context = if privacy == Privacy::Private {
+            self.model.private_web_context.clone()
+        } else {
+            self.model.web_context.clone()
+        };
 
         self.load_opened_urls();
 
@@ -163,7 +172,13 @@ impl MessageServer {
             self.save_urls();
         }
 
-        let app = init::<App>((url, self.model.config_dir.clone(), web_context, self.model.previous_opened_urls.clone())).unwrap(); // TODO: remove unwrap().
+        let app = init::<App>((
+            url,
+            self.model.config_dir.clone(),
+            web_context,
+            self.model.previous_opened_urls.clone(),
+        ))
+        .unwrap(); // TODO: remove unwrap().
         self.model.application.add_window(app.widget());
         connect!(app@CreateWindow(ref url, ref privacy), self.model.relm, NewApp(Some(url.clone()), *privacy));
         connect!(app@Remove(ref url), self.model.relm, RemoveApp(url.clone()));
@@ -220,21 +235,34 @@ impl MessageServer {
 
 /// Create a new message server.
 /// If it is not possible to create one, show the error and exit.
-pub fn create_message_server(application: Application, app_hold_guard: Option<ApplicationHoldGuard>, urls: Vec<String>, config_dir: Option<String>) -> EventStream<<MessageServer as Update>::Msg> {
+pub fn create_message_server(
+    application: Application,
+    app_hold_guard: Option<ApplicationHoldGuard>,
+    urls: Vec<String>,
+    config_dir: Option<String>,
+) -> EventStream<<MessageServer as Update>::Msg> {
     match MessageServer::new(application, app_hold_guard, urls, config_dir) {
         Ok(message_server) => message_server,
         Err(error) => {
-            let message = format!("cannot create the message server used to communicate with the web processes: {}",
-                error);
+            let message = format!(
+                "cannot create the message server used to communicate with the web processes: {}",
+                error
+            );
             dialog_and_exit(&message);
-        },
+        }
     }
 }
 
 fn dialog_and_exit(message: &str) -> ! {
     let window: Option<&Window> = None;
     let message = format!("Fatal error: {}", message);
-    let dialog = MessageDialog::new(window, DialogFlags::empty(), MessageType::Error, ButtonsType::Close, &message);
+    let dialog = MessageDialog::new(
+        window,
+        DialogFlags::empty(),
+        MessageType::Error,
+        ButtonsType::Close,
+        &message,
+    );
     dialog.run();
     process::exit(1);
 }

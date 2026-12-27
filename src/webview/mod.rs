@@ -31,7 +31,7 @@ macro_rules! handle_app_error {
 mod settings;
 
 use std::cell::{Cell, RefCell};
-use std::fs::{File, read_dir};
+use std::fs::{read_dir, File};
 use std::io::Read;
 use std::rc::Rc;
 
@@ -40,45 +40,25 @@ use glib::Cast;
 use gtk::{traits::WidgetExt, Window};
 use relm::{Relm, Widget};
 use relm_derive::widget;
-use webkit2gtk::{
-    self,
-    CookieManagerExt,
-    CookiePersistentStorage,
-    FindController,
-    FindControllerExt,
-    FindOptions,
-    NavigationPolicyDecision,
-    NavigationPolicyDecisionExt,
-    PermissionRequest,
-    PolicyDecision,
-    PolicyDecisionExt,
-    PrintOperation,
-    PrintOperationExt,
-    ResponsePolicyDecision,
-    ResponsePolicyDecisionExt,
-    TLSErrorsPolicy,
-    URIRequestExt,
-    UserContentManager,
-    UserContentManagerExt,
-    UserScript,
-    UserStyleSheet,
-    WebContext,
-    WebContextExt,
-    WebInspector,
-    WebInspectorExt,
-    WebViewExt, WebsitePolicies, AutoplayPolicy,
-};
 use webkit2gtk::NavigationType::{LinkClicked, Other};
 use webkit2gtk::PolicyDecisionType::{self, NavigationAction, Response};
 use webkit2gtk::ProcessModel::MultipleSecondaryProcesses;
 use webkit2gtk::UserContentInjectedFrames::AllFrames;
 use webkit2gtk::UserScriptInjectionTime::End;
 use webkit2gtk::UserStyleLevel::User;
+use webkit2gtk::{
+    self, AutoplayPolicy, CookieManagerExt, CookiePersistentStorage, FindController,
+    FindControllerExt, FindOptions, NavigationPolicyDecision, NavigationPolicyDecisionExt,
+    PermissionRequest, PolicyDecision, PolicyDecisionExt, PrintOperation, PrintOperationExt,
+    ResponsePolicyDecision, ResponsePolicyDecisionExt, TLSErrorsPolicy, URIRequestExt,
+    UserContentManager, UserContentManagerExt, UserScript, UserStyleSheet, WebContext,
+    WebContextExt, WebInspector, WebInspectorExt, WebViewExt, WebsitePolicies,
+};
 
+use self::Msg::*;
 use config_dir::ConfigDir;
 use errors::Result;
 use file;
-use self::Msg::*;
 use settings::AppSettingsVariant;
 use stylesheet::get_stylesheet_and_whitelist;
 
@@ -127,9 +107,18 @@ impl Widget for WebView {
     fn init_view(&mut self) {
         if let Some(inspector) = self.widgets.view.inspector() {
             let inspector_shown = self.model.inspector_shown.clone();
-            connect!(self.model.relm, inspector, connect_attach(inspector),
-                return WebView::handle_inspector_attach(&inspector_shown, inspector));
-            connect!(inspector, connect_closed(_), self.model.relm, InspectorClose);
+            connect!(
+                self.model.relm,
+                inspector,
+                connect_attach(inspector),
+                return WebView::handle_inspector_attach(&inspector_shown, inspector)
+            );
+            connect!(
+                inspector,
+                connect_closed(_),
+                self.model.relm,
+                InspectorClose
+            );
         }
     }
 
@@ -173,7 +162,9 @@ impl Widget for WebView {
             // To be listened by the user.
             PermissionRequest(_) => (),
             SearchBackward(search_backwards) => self.model.search_backwards = search_backwards,
-            SetOpenInNewWindow(open_in_new_window) => self.set_open_in_new_window(open_in_new_window),
+            SetOpenInNewWindow(open_in_new_window) => {
+                self.set_open_in_new_window(open_in_new_window)
+            }
             SetClickedURL(url) => *self.model.clicked_url.borrow_mut() = url,
             ShowInspector => self.show_inspector(),
             WebViewSettingChanged(setting) => self.setting_changed(setting),
@@ -228,7 +219,10 @@ impl WebView {
                 let mut content = String::new();
                 file.read_to_string(&mut content)?;
                 let (stylesheet, stylesheet_whitelist) = get_stylesheet_and_whitelist(&content);
-                let whitelist: Vec<_> = stylesheet_whitelist.iter().map(|url| url.as_ref()).collect();
+                let whitelist: Vec<_> = stylesheet_whitelist
+                    .iter()
+                    .map(|url| url.as_ref())
+                    .collect();
                 let stylesheet = UserStyleSheet::new(&stylesheet, AllFrames, User, &whitelist, &[]);
                 content_manager.add_style_sheet(&stylesheet);
             }
@@ -236,23 +230,27 @@ impl WebView {
         Ok(())
     }
 
-    fn decide_policy(policy_decision: &PolicyDecision, policy_decision_type: &PolicyDecisionType,
-        clicked_url: &Rc<RefCell<Option<String>>>, open_in_new_window: &Rc<Cell<bool>>, relm: &Relm<WebView>) -> bool
-    {
+    fn decide_policy(
+        policy_decision: &PolicyDecision,
+        policy_decision_type: &PolicyDecisionType,
+        clicked_url: &Rc<RefCell<Option<String>>>,
+        open_in_new_window: &Rc<Cell<bool>>,
+        relm: &Relm<WebView>,
+    ) -> bool {
         if *policy_decision_type == NavigationAction {
             Self::handle_navigation_action(policy_decision, clicked_url, open_in_new_window, relm)
-        }
-        else if *policy_decision_type == Response {
+        } else if *policy_decision_type == Response {
             Self::handle_response(policy_decision)
-        }
-        else {
+        } else {
             false
         }
     }
 
     /// Get the find controller.
     fn find_controller(&self) -> Result<FindController> {
-        self.widgets.view.find_controller()
+        self.widgets
+            .view
+            .find_controller()
             .ok_or_else(|| "cannot get find controller".into())
     }
 
@@ -269,16 +267,18 @@ impl WebView {
             inspector_shown.set(true);
             inspector.detach();
             true
-        }
-        else {
+        } else {
             false
         }
     }
 
     /// Handle follow link in new window.
-    fn handle_navigation_action(policy_decision: &PolicyDecision, clicked_url: &Rc<RefCell<Option<String>>>, open_in_new_window: &Rc<Cell<bool>>,
-        relm: &Relm<WebView>) -> bool
-    {
+    fn handle_navigation_action(
+        policy_decision: &PolicyDecision,
+        clicked_url: &Rc<RefCell<Option<String>>>,
+        open_in_new_window: &Rc<Cell<bool>>,
+        relm: &Relm<WebView>,
+    ) -> bool {
         let policy_decision = policy_decision.clone();
         if let Ok(policy_decision) = policy_decision.downcast::<NavigationPolicyDecision>() {
             /*
@@ -287,9 +287,10 @@ impl WebView {
              * method is called, while it is not called when it is false.
              */
             let navigation_type = policy_decision.navigation_type();
-            if open_in_new_window.get() && (navigation_type == LinkClicked || navigation_type == Other) {
-                let url = policy_decision.request()
-                    .and_then(|request| request.uri());
+            if open_in_new_window.get()
+                && (navigation_type == LinkClicked || navigation_type == Other)
+            {
+                let url = policy_decision.request().and_then(|request| request.uri());
                 if let Some(url) = url {
                     // NOTE: only open the URL in a new window if it matches the hint URL that was
                     // selected by the user.
@@ -329,9 +330,11 @@ impl WebView {
         if let Ok(cookie_path) = config_dir.data_file("cookies") {
             let cookie_manager = context.cookie_manager().unwrap();
             // TODO: remove unwrap().
-            cookie_manager.set_persistent_storage(cookie_path.to_str().unwrap(), CookiePersistentStorage::Sqlite);
-        }
-        else {
+            cookie_manager.set_persistent_storage(
+                cookie_path.to_str().unwrap(),
+                CookiePersistentStorage::Sqlite,
+            );
+        } else {
             // TODO: warn.
         }
 
@@ -347,7 +350,10 @@ impl WebView {
     /// Print the current page.
     fn print(&self) {
         let print_operation = PrintOperation::new(&self.widgets.view);
-        let window = self.widgets.view.toplevel()
+        let window = self
+            .widgets
+            .view
+            .toplevel()
             .and_then(|toplevel| toplevel.downcast::<Window>().ok());
         print_operation.run_dialog(window.as_ref());
     }
@@ -355,7 +361,8 @@ impl WebView {
     /// Save a screenshot of the web view.
     fn screenshot(&self, path: String) {
         let allocation = self.widgets.view.allocation();
-        let surface = ImageSurface::create(Format::ARgb32, allocation.width(), allocation.height()).unwrap();
+        let surface =
+            ImageSurface::create(Format::ARgb32, allocation.width(), allocation.height()).unwrap();
         let context = Context::new(&surface).expect("cairo context");
         self.widgets.view.draw(&context);
         let mut file = File::create(path).unwrap();
@@ -365,16 +372,16 @@ impl WebView {
     /// Search some text.
     fn search(&self, input: String) -> Result<()> {
         let default_options = FindOptions::CASE_INSENSITIVE | FindOptions::WRAP_AROUND;
-        let other_options =
-            if self.model.search_backwards {
-                FindOptions::BACKWARDS
-            }
-            else {
-                FindOptions::empty()
-            };
+        let other_options = if self.model.search_backwards {
+            FindOptions::BACKWARDS
+        } else {
+            FindOptions::empty()
+        };
         let options = default_options | other_options;
-        self.find_controller()?.search("", options.bits(), ::std::u32::MAX); // Clear previous search.
-        self.find_controller()?.search(&input, options.bits(), ::std::u32::MAX);
+        self.find_controller()?
+            .search("", options.bits(), ::std::u32::MAX); // Clear previous search.
+        self.find_controller()?
+            .search(&input, options.bits(), ::std::u32::MAX);
         Ok(())
     }
 
@@ -382,8 +389,7 @@ impl WebView {
     fn search_next(&self) -> Result<()> {
         if self.model.search_backwards {
             self.find_controller()?.search_previous();
-        }
-        else {
+        } else {
             self.find_controller()?.search_next();
         }
         Ok(())
@@ -393,8 +399,7 @@ impl WebView {
     fn search_previous(&self) -> Result<()> {
         if self.model.search_backwards {
             self.find_controller()?.search_next();
-        }
-        else {
+        } else {
             self.find_controller()?.search_previous();
         }
         Ok(())
@@ -441,8 +446,7 @@ impl WebView {
 fn add_http_if_missing(url: &str) -> String {
     if !url.contains("://") {
         format!("http://{}", url)
-    }
-    else {
+    } else {
         url.to_string()
     }
 }

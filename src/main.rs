@@ -391,7 +391,7 @@
     trivial_numeric_casts,
     unused_extern_crates,
     unused_import_braces,
-    unused_qualifications,
+    unused_qualifications
 )]
 
 extern crate cairo;
@@ -434,8 +434,8 @@ mod commands;
 mod completers;
 mod config_dir;
 mod download;
-mod download_view;
 mod download_list_view;
+mod download_view;
 mod errors;
 mod file;
 mod message_server;
@@ -449,16 +449,24 @@ mod webview;
 
 use std::env::args;
 
-use gio::{prelude::ApplicationExtManual, File, traits::{ApplicationExt, FileExt}, ApplicationHoldGuard};
+use gio::{
+    prelude::ApplicationExtManual,
+    traits::{ApplicationExt, FileExt},
+    ApplicationHoldGuard, File,
+};
 use gtk::Application;
 use gumdrop::Options;
 use log::Level::Error;
-use relm::{EventStream, Relm, Update, UpdateNew, execute};
+use relm::{execute, EventStream, Relm, Update, UpdateNew};
 use simplelog::{Config, LevelFilter, TermLogger};
 use syslog::Facility;
 
 use app::APP_NAME;
-use message_server::{create_message_server, MessageServer, Msg::{NewApp, ReleaseApp}, Privacy};
+use message_server::{
+    create_message_server, MessageServer,
+    Msg::{NewApp, ReleaseApp},
+    Privacy,
+};
 
 const INVALID_UTF8_ERROR: &str = "invalid utf-8 string";
 
@@ -471,11 +479,11 @@ pub const GTK_APP_NAME: &str = "com.titanium-browser.debug";
 
 #[derive(Debug, Default, Options)]
 struct Args {
-    #[options(help="The configuration directory.")]
+    #[options(help = "The configuration directory.")]
     config: Option<String>,
-    #[options(help="Print help message.")]
+    #[options(help = "Print help message.")]
     help: bool,
-    #[options(help="Show the log messages.")]
+    #[options(help = "Show the log messages.")]
     log: bool,
     #[options(free)]
     url: Vec<String>,
@@ -501,13 +509,13 @@ fn main() {
         println!("{}", Args::usage());
     }
     else {*/
-        //init_logging(args.log);
+    //init_logging(args.log);
 
-        let application = Application::new(Some(GTK_APP_NAME), gio::ApplicationFlags::HANDLES_OPEN);
+    let application = Application::new(Some(GTK_APP_NAME), gio::ApplicationFlags::HANDLES_OPEN);
 
-        let _app = execute::<RelmApp>(application.clone());
+    let _app = execute::<RelmApp>(application.clone());
 
-        application.run(/*&args*/);
+    application.run(/*&args*/);
     //}
 }
 
@@ -560,40 +568,45 @@ impl Update for RelmApp {
 
     fn update(&mut self, event: Msg) {
         match event {
-            Msg::Activate => {
-                match self.model.message_server {
-                    Some(ref message_server) => {
-                        message_server.stream().emit(NewApp(None, Privacy::Normal));
-                        message_server.stream().emit(ReleaseApp);
-                    },
-                    None => {
-                        self.model.message_server = Some(create_message_server(self.model.application.clone(), self.model.app_hold_guard.take(), vec![], None));
-                    },
+            Msg::Activate => match self.model.message_server {
+                Some(ref message_server) => {
+                    message_server.stream().emit(NewApp(None, Privacy::Normal));
+                    message_server.stream().emit(ReleaseApp);
+                }
+                None => {
+                    self.model.message_server = Some(create_message_server(
+                        self.model.application.clone(),
+                        self.model.app_hold_guard.take(),
+                        vec![],
+                        None,
+                    ));
                 }
             },
             Msg::AppHoldGuard(app_hold_guard) => {
                 self.model.app_hold_guard = Some(app_hold_guard);
-            },
-            Msg::Open(files) => {
-                match self.model.message_server {
-                    Some(ref message_server) => {
-                        if files.is_empty() {
-                            message_server.stream().emit(NewApp(None, Privacy::Normal));
-                            message_server.stream().emit(ReleaseApp);
+            }
+            Msg::Open(files) => match self.model.message_server {
+                Some(ref message_server) => {
+                    if files.is_empty() {
+                        message_server.stream().emit(NewApp(None, Privacy::Normal));
+                        message_server.stream().emit(ReleaseApp);
+                    } else {
+                        for url in files {
+                            message_server
+                                .stream()
+                                .emit(NewApp(Some(url.uri().to_string()), Privacy::Normal));
                         }
-                        else {
-                            for url in files {
-                                message_server.stream().emit(NewApp(Some(url.uri().to_string()), Privacy::Normal));
-                            }
-                            message_server.stream().emit(ReleaseApp);
-                        }
-                    },
-                    None => {
-                        let files = files.iter()
-                            .map(|file| file.uri().to_string())
-                            .collect();
-                        self.model.message_server = Some(create_message_server(self.model.application.clone(), self.model.app_hold_guard.take(), files, None));
-                    },
+                        message_server.stream().emit(ReleaseApp);
+                    }
+                }
+                None => {
+                    let files = files.iter().map(|file| file.uri().to_string()).collect();
+                    self.model.message_server = Some(create_message_server(
+                        self.model.application.clone(),
+                        self.model.app_hold_guard.take(),
+                        files,
+                        None,
+                    ));
                 }
             },
         }
@@ -602,9 +615,7 @@ impl Update for RelmApp {
 
 impl UpdateNew for RelmApp {
     fn new(_relm: &Relm<Self>, model: Self::Model) -> Self {
-        RelmApp {
-            model,
-        }
+        RelmApp { model }
     }
 }
 
@@ -618,8 +629,7 @@ fn init_logging(log_to_term: bool) {
             time_format: None,
         };
         TermLogger::init(LevelFilter::max(), config).unwrap();
-    }
-    else {
+    } else {
         syslog::init_unix(Facility::LOG_USER, LevelFilter::max()).unwrap();
     }
     log_panics::init();
